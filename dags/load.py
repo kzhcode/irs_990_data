@@ -25,8 +25,12 @@ pg_db = os.getenv("POSTGRES_DB")
 pg_port = os.getenv("POSTGRES_PORT")
 
 # 0.2 Loading data
-org_records = pandas.read_csv(os.path.join(EXTRACTED_XML_DATA, "org_records.csv"))
-officer_records = pandas.read_csv(os.path.join(EXTRACTED_XML_DATA, "officer_records.csv"))
+org_records = pandas.read_csv(os.path.join(EXTRACTED_XML_DATA, "org_records.csv"),
+                              dtype={"OrgEin": str, "RefEin": str},
+                              )
+officer_records = pandas.read_csv(os.path.join(EXTRACTED_XML_DATA, "officer_records.csv"),
+                                  dtype={"OrgEin": str},
+                                  )
 
 # 0.3 Setting column names
 org_col_ls: list = ["OrgEin", "TaxYr", "OrgBusinessName", "OrgStreet", "OrgCity", "OrgState", "OrgZip", "OrgWebsite", "OrgFormationYr", "OrgMissionDisc", 
@@ -97,7 +101,16 @@ def prepare_org_records(org_records: pandas.DataFrame):
 
 
     # converting column types
-    org_records["OrgEin"] = org_records["OrgEin"].astype(str).str.zfill(9)
+    org_records["OrgEin"] = org_records["OrgEin"].fillna(org_records["RefEin"]).str.zfill(9)
+
+    # report disagreements between the XML EIN and the index EIN
+    mismatch = org_records["RefEin"].notna() & (org_records["OrgEin"] != org_records["RefEin"].str.zfill(9))
+    print(f"{mismatch.sum()} org record(s) where OrgEin differs from RefEin")
+
+    # drop rows that have neither EIN
+    missing_ein = org_records["OrgEin"].isna()
+    print(f"Dropping {missing_ein.sum()} org record(s) with no EIN")
+    org_records = org_records[~missing_ein].copy()
 
     org_records["OrgPhoneNumber"] = pandas.Series(
         [clean_phone(x) for x in org_records["OrgPhoneNumber"]],
@@ -141,8 +154,18 @@ def prepare_officer_records(officer_records: pandas.DataFrame, org_records: pand
     ret_type_df = org_records[["ObjectId", "ReturnType"]]
     officer_records = officer_records.merge(ret_type_df, on="ObjectId", how="left")
 
-    # converting ein
-    officer_records["OrgEin"] = officer_records["OrgEin"].astype(str).str.zfill(9)
+    # fill missing officer EINs from the matching filing, using ObjectId
+    ein_lookup = org_records.drop_duplicates("ObjectId").set_index("ObjectId")["OrgEin"]
+    officer_records["OrgEin"] = (
+        officer_records["OrgEin"]
+        .fillna(officer_records["ObjectId"].map(ein_lookup))
+        .str.zfill(9)
+    )
+
+    # drop officers that still have no EIN
+    missing_ein = officer_records["OrgEin"].isna()
+    print(f"Dropping {missing_ein.sum()} officer record(s) with no EIN")
+    officer_records = officer_records[~missing_ein].copy()
 
     # formatting columns
     officer_records["OfficerName"] = officer_records["OfficerName"].str.title()
