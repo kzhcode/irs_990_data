@@ -26,10 +26,10 @@ pg_port = os.getenv("POSTGRES_PORT")
 
 # 0.2 Loading data
 org_records = pandas.read_csv(os.path.join(EXTRACTED_XML_DATA, "org_records.csv"),
-                              dtype={"OrgEin": str, "RefEin": str},
+                              dtype={"OrgEin": str, "RefEin": str, "TaxYr": str},
                               )
 officer_records = pandas.read_csv(os.path.join(EXTRACTED_XML_DATA, "officer_records.csv"),
-                                  dtype={"OrgEin": str},
+                                  dtype={"OrgEin": str, "TaxYr": str},
                                   )
 
 # 0.3 Setting column names

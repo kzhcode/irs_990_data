@@ -385,7 +385,28 @@ def extract_officer_fields(xml_root, officer_field, xml_fields: dict, ns: dict):
     return officer_records
 
 
-# 9. This function extract records from XML documents with a known XML_BATCH_ID
+# 9. This function handles XML files that are missing the IRS namespace
+def add_missing_namespace(xml_root, ns: dict, file_path: str):
+    '''
+    Action: If the XML root has no namespace, adds the IRS namespace to unqualified elements in memory.
+    '''
+
+    irs_uri = ns["irs"]
+    root_ns = etree.QName(xml_root).namespace
+
+    if root_ns is None:
+        for element in xml_root.iter(etree.Element):
+            if etree.QName(element).namespace is None:
+                element.tag = f"{{{irs_uri}}}{element.tag}"
+        print(f"Added missing IRS namespace in memory: {file_path}")
+
+    elif root_ns != irs_uri:
+        print(f"Unexpected namespace '{root_ns}' in {file_path}, review this file")
+
+    return xml_root
+
+
+# 10. This function extract records from XML documents with a known XML_BATCH_ID
 def extract_xml_rec_with_id(df_index_not_na: pandas.DataFrame, ns: dict):
     '''
     Action: This function takes a known XML_BATCH_ID, finds needed XML record and extracts data based on defined parameters.
@@ -421,7 +442,10 @@ def extract_xml_rec_with_id(df_index_not_na: pandas.DataFrame, ns: dict):
                 except (etree.XMLSyntaxError, OSError) as err:
                     print(f"Could not parse {file_path} for {ein}: {err}")
                     continue
- 
+
+                # handle a missing namespace before extraction
+                xml_root = add_missing_namespace(xml_root, NS, file_path)
+
                 # establishing empty list for officer_record
                 officer_record: list = []
                 
@@ -462,7 +486,7 @@ def extract_xml_rec_with_id(df_index_not_na: pandas.DataFrame, ns: dict):
     return org_records_with_id, officer_records_with_id
 
 
-# 10. This function walks EDITED_IRS_990_DIR once and builds a lookup of OBJECT_ID to file path
+# 11. This function walks EDITED_IRS_990_DIR once and builds a lookup of OBJECT_ID to file path
 def build_object_id_lookup():
     '''
     Action: This function walks every folder inside EDITED_IRS_990_DIR once and builds a dict mapping
@@ -490,7 +514,7 @@ def build_object_id_lookup():
     return object_id_lookup
 
 
-# 11. This function extracts records from XML documents with an unknown XML_BATCH_ID, using SUB_DATE to locate folders
+# 12. This function extracts records from XML documents with an unknown XML_BATCH_ID, using SUB_DATE to locate folders
 def extract_xml_rec_without_id(df_index_na: pandas.DataFrame, object_id_lookup: dict):
     '''
     Action: This function takes rows lacking XML_BATCH_ID, locates each file via a prebuilt OBJECT_ID lookup,
@@ -521,7 +545,10 @@ def extract_xml_rec_without_id(df_index_na: pandas.DataFrame, object_id_lookup: 
             except (etree.XMLSyntaxError, OSError) as err:
                 print(f"Could not parse {file_path} for {ein}: {err}")
                 continue
- 
+
+            # handle a missing namespace before extraction
+            xml_root = add_missing_namespace(xml_root, NS, file_path)
+
             # officer_record defaults to an empty list — 990PF has no officers
             officer_record = []
  
@@ -560,7 +587,7 @@ def extract_xml_rec_without_id(df_index_na: pandas.DataFrame, object_id_lookup: 
     return org_records_without_id, officer_records_without_id
 
 
-# 12. Combine extracted data
+# 13. Combine extracted data
 def combine_extracted_data(org_records_with_id, officer_records_with_id, org_records_without_id, officer_records_without_id):
     '''
     Action: This function takes extracted org and officer records and combines them into their respective dataframes.
@@ -581,7 +608,7 @@ def combine_extracted_data(org_records_with_id, officer_records_with_id, org_rec
  
     return org_records, officer_records
 
-# 13. This function removes the unzipped XML files folder once extraction is complete
+# 14. This function removes the unzipped XML files folder once extraction is complete
 def cleanup_edited_xml_dir():
     '''
     Action: This function deletes the EDITED_IRS_990_DIR folder and all its contents, since the underlying
